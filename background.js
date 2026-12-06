@@ -10,12 +10,18 @@ chrome.action.onClicked.addListener((tab) => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Matchplay's API needs a bearer token (since late 2026). Each user makes their own under
+// Account -> API on app.matchplay.events; it's kept in this browser's extension storage and
+// only ever sent to api.matchplay.events.
 async function apiGet(path) {
+  const { mpvToken } = await chrome.storage.local.get('mpvToken');
+  if (!mpvToken) throw new Error('TOKEN_MISSING');
   for (let attempt = 0; attempt < 4; attempt++) {
     const res = await fetch(`${API}/${path}`, {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', Authorization: `Bearer ${mpvToken}` },
       credentials: 'omit',
     });
+    if (res.status === 401 || res.status === 403) throw new Error('TOKEN_REJECTED');
     if (res.status === 429) {
       const wait = Number(res.headers.get('Retry-After')) || 15;
       await sleep(Math.min(wait, 60) * 1000);

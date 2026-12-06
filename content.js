@@ -3,6 +3,8 @@
 (function () {
   const { parseYouTubeId, parseList, matchRows, describeGame } = globalThis.MPV;
   const RUN_KEY = 'mpvRun';
+  const TOKEN_KEY = 'mpvToken';
+  const TOKEN_PAGE = 'https://app.matchplay.events/account/tokens';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   async function until(check, timeout = 8000) {
@@ -232,6 +234,8 @@
   let urlValue = '';
   let listValue = '';
   let dryRun = false; // lives outside the checkbox, which is rebuilt on every render
+  let hasToken = false;
+  let editingToken = false;
 
   async function loadAll() {
     const currentId = tournamentIdFromUrl();
@@ -241,7 +245,11 @@
     const qualifying = main.linkedTournaments.find((t) => t.linkType === 'qualifying');
     if (qualifying) main = await ask({ type: 'load-tournament', id: qualifying.tournamentId });
     const linked = [];
-    for (const t of main.linkedTournaments) {
+    // Link order makes the first finals "A" and the second "B" (see candidateTournaments).
+    const finals = main.linkedTournaments
+      .filter((t) => t.linkType !== 'qualifying')
+      .sort((x, y) => (x.linkIndex ?? 0) - (y.linkIndex ?? 0));
+    for (const t of finals) {
       linked.push(await ask({ type: 'load-tournament', id: t.tournamentId }));
     }
     return [main, ...linked];
@@ -266,10 +274,59 @@
       tournaments = await loadAll();
       rows = matchRows(parsed, tournaments);
     } catch (err) {
-      loadError = err.message;
+      loadError = friendlyError(err.message);
+      if (err.message.startsWith('TOKEN_')) editingToken = true;
     }
     loading = false;
     render();
+  }
+
+  function friendlyError(message) {
+    if (message === 'TOKEN_MISSING') return 'Add your Match Play API token first.';
+    if (message === 'TOKEN_REJECTED') {
+      return 'Match Play rejected the API token. Check it under Account → API, or create a new one.';
+    }
+    return message;
+  }
+
+  function renderToken() {
+    if (hasToken && !editingToken) {
+      return el(
+        'div',
+        { className: 'tokenline' },
+        el('span', { textContent: 'API token saved' }),
+        el('button', { className: 'link', textContent: 'Change', onclick: () => ((editingToken = true), render()) })
+      );
+    }
+    const input = el('input', { type: 'password', placeholder: 'Paste token', autocomplete: 'off' });
+    const save = async () => {
+      const value = input.value.trim();
+      if (!value) return;
+      await chrome.storage.local.set({ [TOKEN_KEY]: value });
+      hasToken = true;
+      editingToken = false;
+      if (loadError.includes('token')) loadError = '';
+      render();
+    };
+    // A block body on purpose: an on* handler that returns false cancels the key, which
+    // would block typing and paste in this field.
+    input.onkeydown = (e) => {
+      if (e.key === 'Enter') save();
+    };
+    return el(
+      'div',
+      { className: 'field' },
+      el('span', { textContent: 'Match Play API token' }),
+      el('div', { className: 'tokenrow' }, input, el('button', { textContent: 'Save', onclick: save })),
+      el(
+        'div',
+        { className: 'help' },
+        'Create one on Match Play under ',
+        el('a', { href: TOKEN_PAGE, target: '_blank', rel: 'noopener', textContent: 'Account → API' }),
+        '. Any name works. It stays in this browser and is only sent to Match Play.'
+      ),
+      hasToken ? el('button', { className: 'link', textContent: 'Keep saved token', onclick: () => ((editingToken = false), render()) }) : null
+    );
   }
 
   // ---- Panel ---------------------------------------------------------------------------
@@ -390,13 +447,14 @@
       oninput: (e) => (listValue = e.target.value),
     });
     return [
+      renderToken(),
       el('label', { className: 'field', textContent: 'YouTube video' }, url),
       el('label', { className: 'field', textContent: 'Timestamp list' }, list),
       loadError ? el('div', { className: 'error', textContent: loadError }) : null,
       el('button', {
         className: 'primary',
-        textContent: loading ? 'Loading… (up to a minute)' : 'Find games',
-        disabled: loading,
+        textContent: loading ? 'Loading…' : 'Find games',
+        disabled: loading || !hasToken,
         onclick: load,
       }),
     ];
@@ -559,6 +617,13 @@
       .badge.unmatched, .badge.failed { background: #7f1d1d; color: #fee2e2; }
       .dry { display: flex; gap: 6px; align-items: center; color: #9ca3af; }
       .actions { display: flex; justify-content: space-between; gap: 8px; }
+      input[type=password] { background: #1f2937; color: #e5e7eb; border: 1px solid #4b5563;
+        border-radius: 6px; padding: 6px 8px; font: inherit; box-sizing: border-box; flex: 1; min-width: 0; }
+      .tokenrow { display: flex; gap: 6px; }
+      .tokenline { display: flex; justify-content: space-between; align-items: center; color: #9ca3af; }
+      .help { color: #9ca3af; font-size: 12px; }
+      .help a { color: #a5b4fc; }
+      button.link { background: none; padding: 0; color: #a5b4fc; align-self: flex-start; }
     `;
   }
 
@@ -575,6 +640,11 @@
         .catch(() => {});
     }
     setOpen(!open);
+  });
+
+  chrome.storage.local.get(TOKEN_KEY).then((stored) => {
+    hasToken = !!stored[TOKEN_KEY];
+    render();
   });
 
   chrome.storage.local.get(RUN_KEY).then((stored) => {

@@ -13,13 +13,16 @@ the site's own **Add video** form, using your signed-in session.
 
 Your Matchplay account needs a streamer tag (account settings), or the site won't show the form.
 
+You also need a Match Play API token, because Match Play's API now requires one. Create it on
+Match Play under **Account → API** (any name works), then paste it into the panel the first time.
+It's kept in this browser's extension storage and only sent to `api.matchplay.events`.
+
 ## Use
 
 1. Open the tournament on Matchplay. The qualifying tournament or one of its finals both work.
 2. Click the extension icon. A panel opens on the left.
 3. Enter the YouTube link, then click **Find games**. It reads the video description. To use a
-   different list, paste it in the box instead. This can take up to a minute, because Matchplay
-   allows 6 API requests a minute without a token.
+   different list, paste it in the box instead.
 4. Review the list. Only lines marked **Ready** are ticked. Pick a game by hand for any **No match**.
 5. Click **Add N videos**. Leave the tab open and visible while it runs.
 
@@ -37,9 +40,13 @@ https://youtu.be/MsUegzX0a1c?t=96 Round 1 · Pharaoh – Indigo I., Drew D., Fin
 https://youtu.be/MsUegzX0a1c?t=96
 ```
 
-- A prefix such as `A Finals` selects the linked tournament whose name starts with it.
+- Round and players pick the game. Players match in any order, by first name and last initial.
+- The machine name only needs to resemble Match Play's ("Terminator 2: Judgment Day" finds
+  "Terminator 2"). It decides between games when a group played several in one round.
+- If the machine was reassigned, the game is still found by its players and marked with a note.
+- `A Finals` and `B Finals` mean the first and second linked finals tournaments, whatever they're
+  named. A finals round with no prefix is looked up in the finals.
 - `Group N` only breaks ties. Matchplay stores it as `set + 1`, so `Group 10000` is the tiebreaker.
-- Players match in any order, by first name and last initial.
 - A bare link has no label to match on, so you choose its game by hand.
 
 ## Tests
